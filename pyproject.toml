@@ -13,7 +13,7 @@ dependencies = [
     "aioserial>=1.3,<2",
     "astropy>=7.0.1,<9",
     "numpy>=2.2.5,<3",
-    "pyobs-core>=2.0.0,<3",
+    "pyobs-core>=2.48.0,<3",
 ]
 
 [project.urls]
