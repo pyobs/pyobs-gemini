@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries for releases before this file existed were generated from commit subjects.
 
+## [2.1.0] - 2026-12-21
+
+### Changed
+
+- `set_rotation()` while tracking the parallactic angle sets the rotation offset on top of it (kept until the next
+  call) instead of an absolute angle that the tracker overwrote within a second. Not tracking, it is absolute as
+  before. `RotationState.rotation` is the offset while tracking, `position` the mechanical angle. Needs pyobs-core
+  with `RotationState.position`.
+
+### Fixed
+
+- The parallactic-angle tracker compared the angle without the rotation offset, so with a non-zero offset it
+  re-sent the rotation every second.
+
 ## [2.0.1] - 2026-09-03
 
 - Fix GEM-TEMP always writing null (#872)

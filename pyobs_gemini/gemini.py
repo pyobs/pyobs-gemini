@@ -204,11 +204,17 @@ class GeminiFocuserRotator(
 
             # publish current focus/rotation state
             await self.comm.set_state(IFocuser, FocuserState(focus=self.focus, focus_offset=self._focus_offset))
-            await self.comm.set_state(IRotation, RotationState(rotation=self.rotation))
+            await self.comm.set_state(IRotation, self._rotation_state())
 
             # get motion status
             await self._change_motion_status(self._motion_status(fdict.response), interface="IFocuser")
             await self._change_motion_status(self._motion_status(rdict.response), interface="IRotation")
+
+    def _rotation_state(self) -> RotationState:
+        """While tracking, the angle of set_rotation() is the offset on top of the parallactic angle (see IRotation),
+        otherwise the mechanical position."""
+        rotation = self._rotation_offset if self._skycoord is not None else self.rotation
+        return RotationState(rotation=rotation, position=self.rotation)
 
     def _motion_status(self, stat: dict[str, Any]) -> MotionStatus:
         """
@@ -264,16 +270,29 @@ class GeminiFocuserRotator(
 
     @timeout(300000)
     async def set_rotation(self, angle: float, **kwargs: Any) -> None:
-        """Sets the rotation angle to the given value in degrees."""
+        """Sets the rotation angle in degrees.
+
+        While tracking the parallactic angle, the angle is the offset on top of it and stays until the next call,
+        otherwise it is the mechanical position (see IRotation).
+        """
         if self._driver is None:
             return
+
+        # tracking? then the angle is the offset on top of the parallactic angle
+        if self._skycoord is not None:
+            self._rotation_offset = angle
+            pa = self.observer.parallactic_angle(Time.now(), self._skycoord).degree
+            target = pa + angle
+            log.info("Setting rotation offset to %.2f...", angle)
+        else:
+            target = angle
 
         # acquire lock
         async with LockWithAbort(self._rotation_lock, self._rotation_abort):
             # set focus value
             try:
-                log.info("Setting rotation to %.2f...", angle)
-                await self._driver.set_rotation(angle)
+                log.info("Setting rotation to %.2f...", target)
+                await self._driver.set_rotation(target)
             except GeminiCommException:
                 log.exception("Could not set new rotation.")
 
@@ -345,7 +364,7 @@ class GeminiFocuserRotator(
                 pa = self.observer.parallactic_angle(Time.now(), self._skycoord).degree
 
                 # need to rotate? (self.rotation is kept fresh by _gdriver_update_func)
-                if np.abs(pa - self.rotation) > self._rotation_accur:
+                if np.abs(pa + self._rotation_offset - self.rotation) > self._rotation_accur:
                     # rotate
                     await self._driver.set_rotation(pa + self._rotation_offset)
 
